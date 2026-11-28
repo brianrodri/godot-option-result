@@ -16,7 +16,7 @@ jobs:
       - name: Checkout Code
         uses: actions/checkout@v5
       - name: Load Pinned Tool Versions
-        run: cat scripts/versions.env >> "$GITHUB_ENV"
+        run: grep -E '^[A-Z_]+=' scripts/versions.env >> "$GITHUB_ENV"
       - name: Install Tools
         run: |
           set -euo pipefail
