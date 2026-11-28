@@ -618,7 +618,7 @@ func test_map_method_call_or_call(
 
 
 func test_map_member_or_call_passes_only_x_when_access_fails():
-	var instance := auto_free(CustomClass.new(42))
+	var instance: CustomClass = auto_free(CustomClass.new(42))
 	var captured: Array = []
 	var default_provider := func(arg, extra = "<not_passed>"):
 		captured.append([arg, extra])
@@ -633,7 +633,7 @@ func test_map_member_or_call_passes_only_x_when_access_fails():
 
 
 func test_map_method_call_or_call_passes_only_x_when_call_fails():
-	var instance := auto_free(CustomClass.new(42))
+	var instance: CustomClass = auto_free(CustomClass.new(42))
 	var captured: Array = []
 	var default_provider := func(arg, extra = "<not_passed>"):
 		captured.append([arg, extra])
@@ -648,7 +648,7 @@ func test_map_method_call_or_call_passes_only_x_when_call_fails():
 
 
 func test_map_err_member_or_call_passes_only_e_when_access_fails():
-	var instance := auto_free(CustomClass.new(42))
+	var instance: CustomClass = auto_free(CustomClass.new(42))
 	var captured: Array = []
 	var default_provider := func(arg, extra = "<not_passed>"):
 		captured.append([arg, extra])
@@ -663,7 +663,7 @@ func test_map_err_member_or_call_passes_only_e_when_access_fails():
 
 
 func test_map_err_method_call_or_call_passes_only_e_when_call_fails():
-	var instance := auto_free(CustomClass.new(42))
+	var instance: CustomClass = auto_free(CustomClass.new(42))
 	var captured: Array = []
 	var default_provider := func(arg, extra = "<not_passed>"):
 		captured.append([arg, extra])

@@ -29,13 +29,13 @@ jobs:
         env:
             GDFMT_VERSION: "0.20.0"
       - name: Run Format Checks
-        run: gdscript-formatter --check --reorder-code $(find addons/godot_option_result -name '*.gd')
+        run: gdscript-formatter --check --reorder-code $(find addons/godot_option_result tests -name '*.gd')
       - name: Install GDScript Toolkit
         uses: Scony/godot-gdscript-toolkit@4.5.0
       - name: Run Lint Checks
-        run: gdlint addons/godot_option_result/
+        run: gdlint addons/godot_option_result tests
       - name: Run Unit Tests
         uses: godot-gdunit-labs/gdUnit4-action@v1
         with:
-          godot-version: "4.6.1"
-          paths: res://addons/godot_option_result/test
+          godot-version: "4.7.2"
+          paths: res://tests

@@ -1,2 +1,15 @@
 # Normalize EOL for all files that Git considers text files.
 * text=auto eol=lf
+
+# Keep development-only files out of `git archive` (GitHub zips, Godot Asset Library downloads).
+/.coderabbit.yaml export-ignore
+/.editorconfig export-ignore
+/.gitattributes export-ignore
+/.github export-ignore
+/.gitignore export-ignore
+/addons/gdUnit4 export-ignore
+/gdlintrc export-ignore
+/icon.svg export-ignore
+/icon.svg.import export-ignore
+/project.godot export-ignore
+/tests export-ignore

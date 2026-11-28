@@ -11,7 +11,7 @@ config_version=5
 [application]
 
 config/name="Option & Result for Godot"
-config/features=PackedStringArray("4.6", "Forward Plus")
+config/features=PackedStringArray("4.7", "Forward Plus")
 config/icon="res://icon.svg"
 
 [editor_plugins]
@@ -20,7 +20,7 @@ enabled=PackedStringArray("res://addons/gdUnit4/plugin.cfg")
 
 [gdunit4]
 
-settings/test/test_lookup_folder="addons/godot_option_result/test"
+settings/test/test_lookup_folder="tests"
 
 [physics]
 
