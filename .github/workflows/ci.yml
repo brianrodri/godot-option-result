@@ -12,30 +12,29 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      actions: read
-      checks: write
     steps:
       - name: Checkout Code
         uses: actions/checkout@v5
-      - name: Install GDScript Formatter
+      - name: Load Pinned Tool Versions
+        run: cat scripts/versions.env >> "$GITHUB_ENV"
+      - name: Install Tools
         run: |
-            set -euo pipefail
-            mkdir -p "$RUNNER_TEMP/bin"
-            curl -fsSL -o /tmp/gdfmt.zip \
-                "https://github.com/GDQuest/GDScript-formatter/releases/download/${GDFMT_VERSION}/gdscript-formatter-${GDFMT_VERSION}-linux-x86_64.zip"
-            unzip -p /tmp/gdfmt.zip "gdscript-formatter-${GDFMT_VERSION}-linux-x86_64" > "$RUNNER_TEMP/bin/gdscript-formatter"
-            chmod +x "$RUNNER_TEMP/bin/gdscript-formatter"
-            echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
-        env:
-            GDFMT_VERSION: "0.20.0"
-      - name: Run Format Checks
-        run: gdscript-formatter --check --reorder-code $(find addons/godot_option_result -name '*.gd')
-      - name: Install GDScript Toolkit
-        uses: Scony/godot-gdscript-toolkit@4.5.0
-      - name: Run Lint Checks
-        run: gdlint addons/godot_option_result/
-      - name: Run Unit Tests
-        uses: godot-gdunit-labs/gdUnit4-action@v1
-        with:
-          godot-version: "4.6.1"
-          paths: res://addons/godot_option_result/test
+          set -euo pipefail
+          bin="$RUNNER_TEMP/bin"
+          mkdir -p "$bin"
+          echo "$bin" >> "$GITHUB_PATH"
+
+          godot="Godot_v${GODOT_VERSION}-stable_linux.x86_64"
+          curl -fsSL -o "$RUNNER_TEMP/godot.zip" \
+            "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/${godot}.zip"
+          unzip -p "$RUNNER_TEMP/godot.zip" "$godot" > "$bin/godot"
+
+          gdfmt="gdscript-formatter-${GDFMT_VERSION}-linux-x86_64"
+          curl -fsSL -o "$RUNNER_TEMP/gdfmt.zip" \
+            "https://github.com/GDQuest/GDScript-formatter/releases/download/${GDFMT_VERSION}/${gdfmt}.zip"
+          unzip -p "$RUNNER_TEMP/gdfmt.zip" "$gdfmt" > "$bin/gdscript-formatter"
+
+          chmod +x "$bin/godot" "$bin/gdscript-formatter"
+          pipx install "gdtoolkit==${GDTOOLKIT_VERSION}"
+      - name: Run Checks
+        run: scripts/check.sh all
