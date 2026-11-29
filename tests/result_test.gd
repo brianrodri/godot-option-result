@@ -2,6 +2,30 @@ class_name ResultTest
 extends GdUnitTestSuite
 
 
+func test_ok_factory(
+		x: Variant,
+		_test_parameters := [
+			[1],
+			[null],
+		],
+):
+	var output := Result.Ok(x)
+	assert_bool(output.is_ok()).is_true()
+	assert_that(output.unwrap()).is_equal(x)
+
+
+func test_err_factory(
+		e: Variant,
+		_test_parameters := [
+			[1],
+			[null],
+		],
+):
+	var output := Result.Err(e)
+	assert_bool(output.is_err()).is_true()
+	assert_that(output.unwrap_err()).is_equal(e)
+
+
 func test_to_string_with_simple_types(
 		input: Result,
 		expected: String,
@@ -167,27 +191,28 @@ func test_is_err(
 
 func test_is_ok_and(
 		result: Result,
+		predicate: Callable,
 		expected: bool,
 		_test_parameters := [
-			[Result.Ok(2), true],
-			[Result.Ok(0), false],
-			[Result.Err(123), false],
-			[Result.Err("hey"), false],
+			[Result.Ok(1), is_positive, true],
+			[Result.Ok(0), is_positive, false],
+			[Result.Err(1), _never_gets_called, false],
 		],
 ):
-	assert_bool(result.is_ok_and(func(x): return x > 1)).is_equal(expected)
+	assert_bool(result.is_ok_and(predicate)).is_equal(expected)
 
 
 func test_is_err_and(
 		result: Result,
+		predicate: Callable,
 		expected: bool,
 		_test_parameters := [
-			[Result.Err(2), true],
-			[Result.Err(0), false],
-			[Result.Ok(123), false],
+			[Result.Err(1), is_positive, true],
+			[Result.Err(0), is_positive, false],
+			[Result.Ok(1), _never_gets_called, false],
 		],
 ):
-	assert_bool(result.is_err_and(func(x): return x > 1)).is_equal(expected)
+	assert_bool(result.is_err_and(predicate)).is_equal(expected)
 
 
 func test_is_ok_and_member(
@@ -252,30 +277,28 @@ func test_is_err_and_method_call(
 
 func test_pipe(
 		input: Result,
-		times_called: int,
 		_test_parameters := [
-			[Result.Ok(2), 1],
-			[Result.Err("e"), 0],
+			[Result.Ok(1)],
+			[Result.Err(2)],
 		],
 ):
-	var cb := mock(Callbacks) as Callbacks
-	var returned = input.pipe(cb.transform)
+	var callable = spy(identity)
+	var returned = input.pipe(callable.call)
 	assert_that(returned).is_equal(input)
-	verify(cb, times_called).transform(input._value if times_called > 0 else any())
+	verify(callable, int(input.is_ok())).call(input.unwrap_or(any()))
 
 
 func test_pipe_err(
 		input: Result,
-		times_called: int,
 		_test_parameters := [
-			[Result.Ok(2), 0],
-			[Result.Err("e"), 1],
+			[Result.Ok(1)],
+			[Result.Err(2)],
 		],
 ):
-	var cb := mock(Callbacks) as Callbacks
-	var returned = input.pipe_err(cb.transform)
+	var callable = spy(identity)
+	var returned = input.pipe_err(callable.call)
 	assert_that(returned).is_equal(input)
-	verify(cb, times_called).transform(input._value if times_called > 0 else any())
+	verify(callable, int(input.is_err())).call(input.err().unwrap_or(any()))
 
 
 func test_unwrap_returns_value_when_ok():
@@ -314,39 +337,38 @@ func test_unwrap_or(
 
 func test_unwrap_or_call(
 		input: Result,
+		callable: Callable,
 		expected: Variant,
-		times_called: int,
 		_test_parameters := [
-			[Result.Ok(2), 2, 0],
-			[Result.Err("foo"), 3, 1],
+			[Result.Ok(1), _never_gets_called, 1],
+			[Result.Err(1), double, 2],
 		],
 ):
-	var cb := mock(Callbacks) as Callbacks
-	do_return(expected).on(cb).transform(any())
-	assert_that(input.unwrap_or_call(cb.transform)).is_equal(expected)
-	verify(cb, times_called).transform(input._value if times_called > 0 else any())
+	assert_that(input.unwrap_or_call(callable)).is_equal(expected)
 
 
 func test_map(
 		input: Result,
+		callable: Callable,
 		expected: Result,
 		_test_parameters := [
-			[Result.Ok(2), Result.Ok(4)],
-			[Result.Err(13), Result.Err(13)],
+			[Result.Ok(1), double, Result.Ok(2)],
+			[Result.Err(1), _never_gets_called, Result.Err(1)],
 		],
 ):
-	assert_that(input.map(func(x): return x * 2)).is_equal(expected)
+	assert_that(input.map(callable)).is_equal(expected)
 
 
 func test_map_err(
 		input: Result,
+		callable: Callable,
 		expected: Result,
 		_test_parameters := [
-			[Result.Ok(2), Result.Ok(2)],
-			[Result.Err("foo"), Result.Err(3)],
+			[Result.Ok(1), _never_gets_called, Result.Ok(1)],
+			[Result.Err(1), double, Result.Err(2)],
 		],
 ):
-	assert_that(input.map_err(len)).is_equal(expected)
+	assert_that(input.map_err(callable)).is_equal(expected)
 
 
 func test_map_err_member(
@@ -380,28 +402,53 @@ func test_map_err_method_call(
 func test_map_or(
 		input: Result,
 		default: Variant,
+		callable: Callable,
 		expected: Variant,
 		_test_parameters := [
-			[Result.Ok("foo"), 42, 3],
-			[Result.Err("bar"), 42, 42],
+			[Result.Ok(1), 0, double, 2],
+			[Result.Err(1), 0, _never_gets_called, 0],
 		],
 ):
-	assert_that(input.map_or(default, len)).is_equal(expected)
+	assert_that(input.map_or(default, callable)).is_equal(expected)
 
 
 func test_map_or_call(
 		input: Result,
+		default_provider: Callable,
+		callable: Callable,
 		expected: Variant,
-		times_called: int,
 		_test_parameters := [
-			[Result.Ok("foo"), 3, 0],
-			[Result.Err(21), 42, 1],
+			[Result.Ok(1), _never_gets_called, double, 2],
+			[Result.Err(3), identity, _never_gets_called, 3],
 		],
 ):
-	var cb := mock(Callbacks) as Callbacks
-	do_return(expected).on(cb).transform(any())
-	assert_that(input.map_or_call(cb.transform, len)).is_equal(expected)
-	verify(cb, times_called).transform(input._value if times_called > 0 else any())
+	assert_that(input.map_or_call(default_provider, callable)).is_equal(expected)
+
+
+func test_map_err_or(
+		input: Result,
+		default: Variant,
+		callable: Callable,
+		expected: Variant,
+		_test_parameters := [
+			[Result.Ok(1), 0, _never_gets_called, 0],
+			[Result.Err(1), 0, double, 2],
+		],
+):
+	assert_that(input.map_err_or(default, callable)).is_equal(expected)
+
+
+func test_map_err_or_call(
+		input: Result,
+		default_provider: Callable,
+		callable: Callable,
+		expected: Variant,
+		_test_parameters := [
+			[Result.Ok(3), identity, _never_gets_called, 3],
+			[Result.Err(1), _never_gets_called, double, 2],
+		],
+):
+	assert_that(input.map_err_or_call(default_provider, callable)).is_equal(expected)
 
 
 func test_and_then(
@@ -420,18 +467,15 @@ func test_and_then(
 
 func test_and_then_call(
 		input: Result,
+		callable: Callable,
 		expected: Result,
-		times_called: int,
 		_test_parameters := [
-			[Result.Ok(2), Result.Ok(4), 1],
-			[Result.Ok(1_000_000), Result.Err("overflowed"), 1],
-			[Result.Err("not a number"), Result.Err("not a number"), 0],
+			[Result.Ok(1), Result.Ok, Result.Ok(1)],
+			[Result.Ok(1), Result.Err, Result.Err(1)],
+			[Result.Err(2), _never_gets_called, Result.Err(2)],
 		],
 ):
-	var cb := mock(Callbacks) as Callbacks
-	do_return(expected).on(cb).transform(any())
-	assert_that(input.and_then_call(cb.transform)).is_equal(expected)
-	verify(cb, times_called).transform(input._value if times_called > 0 else any())
+	assert_that(input.and_then_call(callable)).is_equal(expected)
 
 
 func test_or_else(
@@ -450,19 +494,15 @@ func test_or_else(
 
 func test_or_else_call(
 		input: Result,
-		default: Result,
+		callable: Callable,
 		expected: Result,
-		times_called: int,
 		_test_parameters := [
-			[Result.Ok(2), Result.Ok(4), Result.Ok(2), 0],
-			[Result.Err(3), Result.Ok(9), Result.Ok(9), 1],
-			[Result.Err(3), Result.Err(3), Result.Err(3), 1],
+			[Result.Ok(1), _never_gets_called, Result.Ok(1)],
+			[Result.Err(2), Result.Ok, Result.Ok(2)],
+			[Result.Err(2), Result.Err, Result.Err(2)],
 		],
 ):
-	var cb := mock(Callbacks) as Callbacks
-	do_return(default).on(cb).transform(any())
-	assert_that(input.or_else_call(cb.transform)).is_equal(expected)
-	verify(cb, times_called).transform(input._value if times_called > 0 else any())
+	assert_that(input.or_else_call(callable)).is_equal(expected)
 
 
 func test_ok(
@@ -499,6 +539,17 @@ func test_flatten(
 		],
 ):
 	assert_that(input.flatten()).is_equal(expected)
+
+
+func test_invert(
+		input: Result,
+		expected: Result,
+		_test_parameters := [
+			[Result.Ok(1), Result.Err(1)],
+			[Result.Err(1), Result.Ok(1)],
+		],
+):
+	assert_that(input.invert()).is_equal(expected)
 
 
 func test_transpose(
@@ -581,100 +632,90 @@ func test_map_method_call_or(
 
 func test_map_member_or_call(
 		input: Result,
-		default: Variant,
+		default_provider: Callable,
 		member_name: StringName,
 		expected: Variant,
-		times_called: int,
 		_test_parameters := [
-			[Result.Err("e"), -1, &"prop", -1, 1],
-			[Result.Ok(auto_free(CustomClass.new(42))), -1, &"prop", 42, 0],
-			[Result.Ok(auto_free(CustomClass.new(42))), -1, &"unknown_prop", -1, 1],
+			[Result.Err(1), identity, &"prop", 1],
+			[Result.Ok(auto_free(CustomClass.new(2))), _never_gets_called, &"prop", 2],
+			[Result.Ok(3), identity, &"prop", 3],
 		],
 ):
-	var cb := mock(Callbacks) as Callbacks
-	do_return(default).on(cb).transform(any())
-	assert_that(input.map_member_or_call(cb.transform, member_name)).is_equal(expected)
-	verify(cb, times_called).transform(input._value if times_called > 0 else any())
+	assert_that(input.map_member_or_call(default_provider, member_name)).is_equal(expected)
 
 
 func test_map_method_call_or_call(
+		input: Result,
+		default_provider: Callable,
+		method_name: StringName,
+		arguments: Array,
+		expected: Variant,
+		_test_parameters := [
+			[Result.Err(1), identity, &"mul_by", [3], 1],
+			[Result.Ok(auto_free(CustomClass.new(2))), _never_gets_called, &"mul_by", [3], 6],
+			[Result.Ok(3), identity, &"mul_by", [3], 3],
+		],
+):
+	assert_that(input.map_method_call_or_call.bindv(arguments).call(default_provider, method_name)).is_equal(expected)
+
+
+func test_map_err_member_or(
+		input: Result,
+		default: Variant,
+		member_name: StringName,
+		expected: Variant,
+		_test_parameters := [
+			[Result.Ok(1), 0, &"prop", 0],
+			[Result.Err(auto_free(CustomClass.new(2))), 0, &"prop", 2],
+			[Result.Err(auto_free(CustomClass.new(2))), 0, &"unknown_prop", 0],
+		],
+):
+	assert_that(input.map_err_member_or(default, member_name)).is_equal(expected)
+
+
+func test_map_err_method_call_or(
 		input: Result,
 		default: Variant,
 		method_name: StringName,
 		arguments: Array,
 		expected: Variant,
-		times_called: int,
 		_test_parameters := [
-			[Result.Err("e"), -1, &"mul_by", [2], -1, 1],
-			[Result.Ok(auto_free(CustomClass.new(42))), -1, &"mul_by", [2], 84, 0],
-			[Result.Ok(auto_free(CustomClass.new(42))), -1, &"mul_by", [], -1, 1],
-			[Result.Ok(auto_free(CustomClass.new(42))), -1, &"unknown_method", [], -1, 1],
+			[Result.Ok(1), 0, &"mul_by", [3], 0],
+			[Result.Err(auto_free(CustomClass.new(2))), 0, &"mul_by", [3], 6],
+			[Result.Err(auto_free(CustomClass.new(2))), 0, &"mul_by", [], 0],
+			[Result.Err(auto_free(CustomClass.new(2))), 0, &"unknown_method", [], 0],
 		],
 ):
-	var cb := mock(Callbacks) as Callbacks
-	do_return(default).on(cb).transform(any())
-	assert_that(input.map_method_call_or_call.bindv(arguments).call(cb.transform, method_name)).is_equal(expected)
-	verify(cb, times_called).transform(input._value if times_called > 0 else any())
+	assert_that(input.map_err_method_call_or.bindv(arguments).call(default, method_name)).is_equal(expected)
 
 
-func test_map_member_or_call_passes_only_x_when_access_fails():
-	var instance: CustomClass = auto_free(CustomClass.new(42))
-	var captured: Array = []
-	var default_provider := func(arg, extra = "<not_passed>"):
-		captured.append([arg, extra])
-		return -1
-
-	var output: Variant = Result.Ok(instance).map_member_or_call(default_provider, &"unknown_prop")
-
-	assert_that(output).is_equal(-1)
-	assert_that(captured.size()).is_equal(1)
-	assert_that(captured[0][0]).is_equal(instance)
-	assert_that(captured[0][1]).is_equal("<not_passed>")
-
-
-func test_map_method_call_or_call_passes_only_x_when_call_fails():
-	var instance: CustomClass = auto_free(CustomClass.new(42))
-	var captured: Array = []
-	var default_provider := func(arg, extra = "<not_passed>"):
-		captured.append([arg, extra])
-		return -1
-
-	var output: Variant = Result.Ok(instance).map_method_call_or_call(default_provider, &"unknown_method")
-
-	assert_that(output).is_equal(-1)
-	assert_that(captured.size()).is_equal(1)
-	assert_that(captured[0][0]).is_equal(instance)
-	assert_that(captured[0][1]).is_equal("<not_passed>")
+func test_map_err_member_or_call(
+		input: Result,
+		default_provider: Callable,
+		member_name: StringName,
+		expected: Variant,
+		_test_parameters := [
+			[Result.Ok(1), identity, &"prop", 1],
+			[Result.Err(auto_free(CustomClass.new(2))), _never_gets_called, &"prop", 2],
+			[Result.Err(3), identity, &"prop", 3],
+		],
+):
+	assert_that(input.map_err_member_or_call(default_provider, member_name)).is_equal(expected)
 
 
-func test_map_err_member_or_call_passes_only_e_when_access_fails():
-	var instance: CustomClass = auto_free(CustomClass.new(42))
-	var captured: Array = []
-	var default_provider := func(arg, extra = "<not_passed>"):
-		captured.append([arg, extra])
-		return -1
-
-	var output: Variant = Result.Err(instance).map_err_member_or_call(default_provider, &"unknown_prop")
-
-	assert_that(output).is_equal(-1)
-	assert_that(captured.size()).is_equal(1)
-	assert_that(captured[0][0]).is_equal(instance)
-	assert_that(captured[0][1]).is_equal("<not_passed>")
-
-
-func test_map_err_method_call_or_call_passes_only_e_when_call_fails():
-	var instance: CustomClass = auto_free(CustomClass.new(42))
-	var captured: Array = []
-	var default_provider := func(arg, extra = "<not_passed>"):
-		captured.append([arg, extra])
-		return -1
-
-	var output: Variant = Result.Err(instance).map_err_method_call_or_call(default_provider, &"unknown_method")
-
-	assert_that(output).is_equal(-1)
-	assert_that(captured.size()).is_equal(1)
-	assert_that(captured[0][0]).is_equal(instance)
-	assert_that(captured[0][1]).is_equal("<not_passed>")
+func test_map_err_method_call_or_call(
+		input: Result,
+		default_provider: Callable,
+		method_name: StringName,
+		arguments: Array,
+		expected: Variant,
+		_test_parameters := [
+			[Result.Ok(1), identity, &"mul_by", [3], 1],
+			[Result.Err(auto_free(CustomClass.new(2))), _never_gets_called, &"mul_by", [3], 6],
+			[Result.Err(3), identity, &"mul_by", [3], 3],
+		],
+):
+	assert_that(input.map_err_method_call_or_call.bindv(arguments).call(default_provider, method_name)).is_equal(expected)
 
 
 func test_and_then_member(
@@ -739,6 +780,23 @@ func test_flatten_with_non_result_value():
 	assert_that(input.flatten()).is_equal(input)
 
 
+func double(x: int) -> int:
+	return x * 2
+
+
+func is_positive(x: int) -> bool:
+	return x > 0
+
+
+func identity(x: Variant) -> Variant:
+	return x
+
+
+func _never_gets_called(..._arguments: Array) -> Variant:
+	fail("callback must not be called")
+	return null
+
+
 class CustomClass:
 	var prop: int
 	var inner_result: Result
@@ -755,12 +813,3 @@ class CustomClass:
 
 	func get_result(res: Result) -> Result:
 		return res
-
-
-class Callbacks:
-	func produce() -> Variant:
-		return null
-
-
-	func transform(_x: Variant) -> Variant:
-		return null

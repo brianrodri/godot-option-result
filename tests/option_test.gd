@@ -2,6 +2,18 @@ class_name OptionTest
 extends GdUnitTestSuite
 
 
+func test_some_factory(
+		x: Variant,
+		_test_parameters := [
+			[1],
+			[null],
+		],
+):
+	var output := Option.Some(x)
+	assert_bool(output.is_some()).is_true()
+	assert_that(output.unwrap()).is_equal(x)
+
+
 func test_from_member(
 		instance: Variant,
 		member_name: StringName,
@@ -80,26 +92,28 @@ func test_is_none(
 
 func test_is_some_and(
 		input: Option,
+		predicate: Callable,
 		expected: bool,
 		_test_parameters := [
-			[Option.Some(2), true],
-			[Option.Some(0), false],
-			[Option.None, false],
+			[Option.Some(1), is_positive, true],
+			[Option.Some(0), is_positive, false],
+			[Option.None, _never_gets_called, false],
 		],
 ):
-	assert_bool(input.is_some_and(func(x): return x > 1)).is_equal(expected)
+	assert_bool(input.is_some_and(predicate)).is_equal(expected)
 
 
 func test_is_none_or(
 		input: Option,
+		predicate: Callable,
 		expected: bool,
 		_test_parameters := [
-			[Option.Some(2), true],
-			[Option.Some(0), false],
-			[Option.None, true],
+			[Option.Some(1), is_positive, true],
+			[Option.Some(0), is_positive, false],
+			[Option.None, _never_gets_called, true],
 		],
 ):
-	assert_bool(input.is_none_or(func(x): return x > 1)).is_equal(expected)
+	assert_bool(input.is_none_or(predicate)).is_equal(expected)
 
 
 func test_is_some_and_member(
@@ -178,15 +192,14 @@ func test_iterate_some():
 
 func test_pipe(
 		input: Option,
-		times_expected: int,
 		_test_parameters := [
-			[Option.Some(2), 1],
-			[Option.None, 0],
+			[Option.Some(1)],
+			[Option.None],
 		],
 ):
-	var cb := mock(Callbacks) as Callbacks
-	var returned = input.pipe(cb.transform)
-	verify(cb, times_expected).transform(2 if times_expected > 0 else any())
+	var callable = spy(identity)
+	var returned = input.pipe(callable.call)
+	verify(callable, int(input.is_some())).call(input.unwrap_or(any()))
 	assert_that(returned).is_equal(input)
 
 
@@ -212,80 +225,78 @@ func test_unwrap_or(
 
 func test_unwrap_or_call(
 		input: Option,
-		default: Variant,
+		callable: Callable,
 		expected: Variant,
-		times_called: int,
 		_test_parameters := [
-			[Option.Some(4), 42, 4, 0],
-			[Option.None, 42, 42, 1],
+			[Option.Some(1), _never_gets_called, 1],
+			[Option.None, identity.bind(2), 2],
 		],
 ):
-	var cb := mock(Callbacks) as Callbacks
-	do_return(default).on(cb).produce()
-	assert_that(input.unwrap_or_call(cb.produce)).is_equal(expected)
-	verify(cb, times_called).produce()
+	assert_that(input.unwrap_or_call(callable)).is_equal(expected)
 
 
 func test_map(
 		input: Option,
+		callable: Callable,
 		expected: Option,
 		_test_parameters := [
-			[Option.Some("Hello, World!"), Option.Some(13)],
-			[Option.None, Option.None],
+			[Option.Some(1), double, Option.Some(2)],
+			[Option.None, _never_gets_called, Option.None],
 		],
 ):
-	assert_that(input.map(len)).is_equal(expected)
+	assert_that(input.map(callable)).is_equal(expected)
 
 
 func test_map_or(
 		input: Option,
+		default: Variant,
+		callable: Callable,
 		expected: Variant,
 		_test_parameters := [
-			[Option.Some("foo"), 3],
-			[Option.None, 42],
+			[Option.Some(1), 0, double, 2],
+			[Option.None, 0, _never_gets_called, 0],
 		],
 ):
-	assert_that(input.map_or(42, len)).is_equal(expected)
+	assert_that(input.map_or(default, callable)).is_equal(expected)
 
 
 func test_map_or_call(
 		input: Option,
-		default: Variant,
+		default_provider: Callable,
+		callable: Callable,
 		expected: Variant,
-		times_called: int,
 		_test_parameters := [
-			[Option.Some("foo"), 42, 3, 0],
-			[Option.None, 42, 42, 1],
+			[Option.Some(1), _never_gets_called, double, 2],
+			[Option.None, identity.bind(0), _never_gets_called, 0],
 		],
 ):
-	var cb := mock(Callbacks) as Callbacks
-	do_return(default).on(cb).produce()
-	assert_that(input.map_or_call(cb.produce, len)).is_equal(expected)
-	verify(cb, times_called).produce()
+	assert_that(input.map_or_call(default_provider, callable)).is_equal(expected)
 
 
 func test_keep_when(
 		input: Option,
+		predicate: Callable,
 		expected: Option,
 		_test_parameters := [
-			[Option.None, Option.None],
-			[Option.Some(3), Option.None],
-			[Option.Some(4), Option.Some(4)],
+			[Option.None, _never_gets_called, Option.None],
+			[Option.Some(0), is_positive, Option.None],
+			[Option.Some(1), is_positive, Option.Some(1)],
 		],
 ):
-	assert_that(input.keep_when(func(x): return x % 2 == 0)).is_equal(expected)
+	assert_that(input.keep_when(predicate)).is_equal(expected)
 
 
 func test_drop_when(
 		input: Option,
+		predicate: Callable,
 		expected: Option,
 		_test_parameters := [
-			[Option.None, Option.None],
-			[Option.Some(4), Option.None],
-			[Option.Some(3), Option.Some(3)],
+			[Option.None, _never_gets_called, Option.None],
+			[Option.Some(1), is_positive, Option.None],
+			[Option.Some(0), is_positive, Option.Some(0)],
 		],
 ):
-	assert_that(input.drop_when(func(x): return x % 2 == 0)).is_equal(expected)
+	assert_that(input.drop_when(predicate)).is_equal(expected)
 
 
 func test_and_then(
@@ -304,17 +315,15 @@ func test_and_then(
 
 func test_and_then_call(
 		input: Option,
+		callable: Callable,
 		expected: Option,
 		_test_parameters := [
-			[Option.Some(2), Option.Some(4)],
-			[Option.Some(1_000_000), Option.None],
-			[Option.None, Option.None],
+			[Option.Some(1), Option.Some, Option.Some(1)],
+			[Option.Some(1), always_none, Option.None],
+			[Option.None, _never_gets_called, Option.None],
 		],
 ):
-	(
-			assert_that(input.and_then_call(func(x): return Option.Some(x * x) if x <= 1000 else Option.None))
-			.is_equal(expected)
-	)
+	assert_that(input.and_then_call(callable)).is_equal(expected)
 
 
 func test_or_else(
@@ -333,19 +342,15 @@ func test_or_else(
 
 func test_or_else_call(
 		input: Option,
-		default: Option,
+		callable: Callable,
 		expected: Option,
-		times_called: int,
 		_test_parameters := [
-			[Option.Some("barbarians"), Option.Some("vikings"), Option.Some("barbarians"), 0],
-			[Option.None, Option.Some("vikings"), Option.Some("vikings"), 1],
-			[Option.None, Option.None, Option.None, 1],
+			[Option.Some(1), _never_gets_called, Option.Some(1)],
+			[Option.None, Option.Some.bind(2), Option.Some(2)],
+			[Option.None, always_none, Option.None],
 		],
 ):
-	var cb := mock(Callbacks) as Callbacks
-	do_return(default).on(cb).produce()
-	assert_that(input.or_else_call(cb.produce)).is_equal(expected)
-	verify(cb, times_called).produce()
+	assert_that(input.or_else_call(callable)).is_equal(expected)
 
 
 func test_xor_with(
@@ -389,18 +394,14 @@ func test_ok_or(
 
 func test_ok_or_call(
 		input: Option,
-		default: Variant,
+		callable: Callable,
 		expected: Result,
-		times_called: int,
 		_test_parameters := [
-			[Option.Some("foo"), 42, Result.Ok("foo"), 0],
-			[Option.None, 42, Result.Err(42), 1],
+			[Option.Some(1), _never_gets_called, Result.Ok(1)],
+			[Option.None, identity.bind(2), Result.Err(2)],
 		],
 ):
-	var cb := mock(Callbacks) as Callbacks
-	do_return(default).on(cb).produce()
-	assert_that(input.ok_or_call(cb.produce)).is_equal(expected)
-	verify(cb, times_called).produce()
+	assert_that(input.ok_or_call(callable)).is_equal(expected)
 
 
 func test_transpose(
@@ -514,40 +515,32 @@ func test_map_method_call_or(
 
 func test_map_member_or_call(
 		input: Option,
-		default: Variant,
+		default_provider: Callable,
 		member_name: StringName,
 		expected: Variant,
-		times_called: int,
 		_test_parameters := [
-			[Option.None, -1, &"prop", -1, 1],
-			[Option.Some(auto_free(CustomClass.new(42))), -1, &"prop", 42, 0],
-			[Option.Some(auto_free(CustomClass.new(42))), -1, &"unknown_prop", -1, 1],
+			[Option.None, identity.bind(0), &"prop", 0],
+			[Option.Some(auto_free(CustomClass.new(1))), _never_gets_called, &"prop", 1],
+			[Option.Some(auto_free(CustomClass.new(1))), identity.bind(0), &"unknown_prop", 0],
 		],
 ):
-	var cb := mock(Callbacks) as Callbacks
-	do_return(default).on(cb).produce()
-	assert_that(input.map_member_or_call(cb.produce, member_name)).is_equal(expected)
-	verify(cb, times_called).produce()
+	assert_that(input.map_member_or_call(default_provider, member_name)).is_equal(expected)
 
 
 func test_map_method_call_or_call(
 		input: Option,
-		default: Variant,
+		default_provider: Callable,
 		method_name: StringName,
 		arguments: Array,
 		expected: Variant,
-		times_called: int,
 		_test_parameters := [
-			[Option.None, -1, &"mul_by", [2], -1, 1],
-			[Option.Some(auto_free(CustomClass.new(42))), -1, &"mul_by", [2], 84, 0],
-			[Option.Some(auto_free(CustomClass.new(42))), -1, &"mul_by", [], -1, 1],
-			[Option.Some(auto_free(CustomClass.new(42))), -1, &"unknown_method", [], -1, 1],
+			[Option.None, identity.bind(0), &"mul_by", [2], 0],
+			[Option.Some(auto_free(CustomClass.new(1))), _never_gets_called, &"mul_by", [2], 2],
+			[Option.Some(auto_free(CustomClass.new(1))), identity.bind(0), &"mul_by", [], 0],
+			[Option.Some(auto_free(CustomClass.new(1))), identity.bind(0), &"unknown_method", [], 0],
 		],
 ):
-	var cb := mock(Callbacks) as Callbacks
-	do_return(default).on(cb).produce()
-	assert_that(input.map_method_call_or_call.bindv(arguments).call(cb.produce, method_name)).is_equal(expected)
-	verify(cb, times_called).produce()
+	assert_that(input.map_method_call_or_call.bindv(arguments).call(default_provider, method_name)).is_equal(expected)
 
 
 func test_keep_when_member(
@@ -658,24 +651,41 @@ func test_ok_or_else(
 
 func test_ok_or_else_call(
 		input: Option,
-		other: Result,
+		callable: Callable,
 		expected: Result,
-		times_called: int,
 		_test_parameters := [
-			[Option.Some("foo"), Result.Err(42), Result.Ok("foo"), 0],
-			[Option.None, Result.Err(42), Result.Err(42), 1],
-			[Option.None, Result.Ok(7), Result.Ok(7), 1],
+			[Option.Some(1), _never_gets_called, Result.Ok(1)],
+			[Option.None, Result.Err.bind(2), Result.Err(2)],
+			[Option.None, Result.Ok.bind(2), Result.Ok(2)],
 		],
 ):
-	var cb := mock(Callbacks) as Callbacks
-	do_return(other).on(cb).produce()
-	assert_that(input.ok_or_else_call(cb.produce)).is_equal(expected)
-	verify(cb, times_called).produce()
+	assert_that(input.ok_or_else_call(callable)).is_equal(expected)
 
 
 func test_flatten_with_non_option_value():
 	var input := Option.Some(42)
 	assert_that(input.flatten()).is_equal(input)
+
+
+func double(x: int) -> int:
+	return x * 2
+
+
+func is_positive(x: int) -> bool:
+	return x > 0
+
+
+func identity(x: Variant) -> Variant:
+	return x
+
+
+func always_none(..._arguments: Array) -> Option:
+	return Option.None
+
+
+func _never_gets_called(..._arguments: Array) -> Variant:
+	fail("callback must not be called")
+	return null
 
 
 class CustomClass:
@@ -694,12 +704,3 @@ class CustomClass:
 
 	func get_opt(opt: Option) -> Option:
 		return opt
-
-
-class Callbacks:
-	func produce() -> Variant:
-		return null
-
-
-	func transform(_x: Variant) -> Variant:
-		return null
